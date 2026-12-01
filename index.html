@@ -922,9 +922,22 @@ function kapsam(t){
     panoIn:p=>Math.hypot(p[0]-t.wm[0],p[1]-t.wm[1])<25,
     xIn:x=>yakin(x,8)};
 }
-function dxfUret(t){
+function tm27(ll){ // enlem,boylam (derece) -> [X doğu, Y kuzey]  ITRF96 / TM 27 (GRS80, 3 derece dilim, k0=1, FE=500000)
+  const a=6378137.0, f=1/298.257222101, e2=f*(2-f), ep2=e2/(1-e2);
+  const ph=ll[0]*Math.PI/180, la=(ll[1]-27)*Math.PI/180;
+  const N=a/Math.sqrt(1-e2*Math.sin(ph)**2), T=Math.tan(ph)**2, C=ep2*Math.cos(ph)**2, A=la*Math.cos(ph);
+  const M=a*((1-e2/4-3*e2*e2/64-5*e2**3/256)*ph-(3*e2/8+3*e2*e2/32+45*e2**3/1024)*Math.sin(2*ph)+(15*e2*e2/256+45*e2**3/1024)*Math.sin(4*ph)-(35*e2**3/3072)*Math.sin(6*ph));
+  const X=500000+N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep2)*A**5/120);
+  const Y=M+N*Math.tan(ph)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep2)*A**6/720);
+  return [X,Y];
+}
+function dxfUret(t,cs){
+  if(cs===undefined) cs='tm27';
+  const TMK=cs==='tm27';
+  const k0=TMK?Math.cos((wm2ll(TR.length?TR[0].wm:[0,0])[0])*Math.PI/180):1;
+  const Q=(wm,dx,dy)=>{ dx=dx||0; dy=dy||0; if(!TMK) return [wm[0]+dx,wm[1]+dy]; const p=tm27(wm2ll(wm)); return [p[0]+dx*k0,p[1]+dy*k0]; };
   const KP=kapsam(t);
-  const OL=3, out=[]; const e=(...k)=>{ for(const x of k) out.push(String(x)); };
+  const OL=3*k0, out=[]; const e=(...k)=>{ for(const x of k) out.push(String(x)); };
   const f=n=>Number(n).toFixed(4);
   // bloklar
   const B={};
@@ -952,34 +965,34 @@ function dxfUret(t){
   }
   e(0,'ENDSEC');
   e(0,'SECTION',2,'ENTITIES');
-  const ins=(kat,blok,renk,wm)=>e(0,'INSERT',8,kat,2,blok,10,f(wm[0]),20,f(wm[1]),41,OL,42,OL,43,OL,62,renk);
-  const line=(kat,renk,a,b)=>e(0,'LINE',8,kat,62,renk,10,f(a[0]),20,f(a[1]),11,f(b[0]),21,f(b[1]));
-  for(const t of TR){ if(!KP.trIn(t)) continue; const y=!t.orig; ins(y?'YENI_TRAFO':'TRAFO','TRAFO',1,t.wm); e(0,'TEXT',8,y?'YENI_TRAFO_ISIM':'TRAFO_ISIM',62,1,10,f(t.wm[0]-4),20,f(t.wm[1]+12),40,3,1,t.name); }
+  const ins=(kat,blok,renk,wm0,dx)=>{ const wm=Q(wm0,dx||0,0); e(0,'INSERT',8,kat,2,blok,10,f(wm[0]),20,f(wm[1]),41,OL,42,OL,43,OL,62,renk); };
+  const line=(kat,renk,a0,b0)=>{ const a=Q(a0), b=Q(b0); e(0,'LINE',8,kat,62,renk,10,f(a[0]),20,f(a[1]),11,f(b[0]),21,f(b[1])); };
+  for(const t of TR){ if(!KP.trIn(t)) continue; const y=!t.orig; ins(y?'YENI_TRAFO':'TRAFO','TRAFO',1,t.wm); { const q=Q(t.wm,-4,12); e(0,'TEXT',8,y?'YENI_TRAFO_ISIM':'TRAFO_ISIM',62,1,10,f(q[0]),20,f(q[1]),40,3*k0,1,t.name); } }
   for(const p of VERI.pano.n){ if(KP.panoIn(p)) ins('PANO','PANO',6,p); }
   for(const d of DR){
     if(!KP.poleIn(d)) continue;
-    if(d.mev){ const nn=poleN(d); ins('YENI_TESIS_DIREK','AG_DIREK',4,d.wm); for(let i=0;i<nn;i++){ const ox=nn===1?0:(i-(nn-1)/2)*3.2; ins('YENI_TESIS_ARMATUR','ARMATUR',4,[d.wm[0]+ox,d.wm[1]]); } continue; }
+    if(d.mev){ const nn=poleN(d); ins('YENI_TESIS_DIREK','AG_DIREK',4,d.wm); for(let i=0;i<nn;i++){ const ox=nn===1?0:(i-(nn-1)/2)*3.2; ins('YENI_TESIS_ARMATUR','ARMATUR',4,d.wm,ox); } continue; }
     if(d.orig) ins('AG_DIREK','AG_DIREK',1,d.wm);
     else ins('YENI_LED_DIREK','LED_DIREK',2,d.wm);
     const n=poleN(d), c0=d.orig?poleC0(d.wm):0;
     for(let i=0;i<n;i++){
       const ox=n===1?0:(i-(n-1)/2)*3.2;
-      ins(i<c0?'ARMATUR':'YENI_ARMATUR','ARMATUR',3,[d.wm[0]+ox,d.wm[1]]);
+      ins(i<c0?'ARMATUR':'YENI_ARMATUR','ARMATUR',3,d.wm,ox);
     }
   }
   for(const a of ARMR){
     if(DR.some(d=>(d.orig||d.mev) && Math.hypot(a.wm[0]-d.wm[0],a.wm[1]-d.wm[1])<5)) continue;
     if(!KP.armIn(a)) continue;
     const na=poleN(a.rec);
-    for(let i=0;i<na;i++){ const ox=na===1?0:(i-(na-1)/2)*3.2; ins(i<1?'ARMATUR':'YENI_ARMATUR','ARMATUR',3,[a.wm[0]+ox,a.wm[1]]); }
+    for(let i=0;i<na;i++){ const ox=na===1?0:(i-(na-1)/2)*3.2; ins(i<1?'ARMATUR':'YENI_ARMATUR','ARMATUR',3,a.wm,ox); }
   }
   for(const c of VERI.aghat.c){ if(removed.has('L:'+c.map(v=>v.toFixed(2)).join(','))) continue; if(KP.segIn(c)) line('AG_HAT',5,[c[0],c[1]],[c[2],c[3]]); }
   for(const h of EXH){ if(KP.segIn(h)) line('YENI_AG_HAT',5,[h[0],h[1]],[h[2],h[3]]); }
   for(const d of DR){ if(!d.orig&&d.baglan&&KP.poleIn(d)) line('YENI_AG_HAT',5,d.wm,d.baglan); }
-  for(const x of XLIST){ if(!KP.xIn(x)) continue; line('SILINEN',7,[x[0]-2,x[1]-2],[x[0]+2,x[1]+2]); line('SILINEN',7,[x[0]-2,x[1]+2],[x[0]+2,x[1]-2]); }
+  for(const x of XLIST){ if(!KP.xIn(x)) continue; { const A=Q(x,-2,-2),B=Q(x,2,2),C=Q(x,-2,2),D=Q(x,2,-2); e(0,'LINE',8,'SILINEN',62,7,10,f(A[0]),20,f(A[1]),11,f(B[0]),21,f(B[1])); e(0,'LINE',8,'SILINEN',62,7,10,f(C[0]),20,f(C[1]),11,f(D[0]),21,f(D[1])); } }
   const NOH=direkNoHarita();
-  for(const d of DR){ if(!KP.poleIn(d)) continue; const no=NOH.get(d.key); if(no) e(0,'TEXT',8,'DIREK_NO',62,7,10,f(d.wm[0]+2.5),20,f(d.wm[1]+2.5),40,2.5,1,String(no)); }
-  for(const a of ARMR){ if(poleOf(a.wm)||!KP.armIn(a)) continue; const no=NOH.get(a.key); if(no) e(0,'TEXT',8,'DIREK_NO',62,7,10,f(a.wm[0]+2.5),20,f(a.wm[1]+2.5),40,2.5,1,String(no)); }
+  for(const d of DR){ if(!KP.poleIn(d)) continue; const no=NOH.get(d.key); if(no){ const q=Q(d.wm,2.5,2.5); e(0,'TEXT',8,'DIREK_NO',62,7,10,f(q[0]),20,f(q[1]),40,2.5*k0,1,String(no)); } }
+  for(const a of ARMR){ if(poleOf(a.wm)||!KP.armIn(a)) continue; const no=NOH.get(a.key); if(no){ const q=Q(a.wm,2.5,2.5); e(0,'TEXT',8,'DIREK_NO',62,7,10,f(q[0]),20,f(q[1]),40,2.5*k0,1,String(no)); } }
   e(0,'ENDSEC',0,'EOF');
   return out.join('\n')+'\n';
 }
@@ -1193,7 +1206,7 @@ function exportCalistir(t,sec){
   const ad0=!t?'tum_proje':(Array.isArray(t)?guvenliAd(t[0].name)+'_ve_'+(t.length-1)+'_trafo':guvenliAd(t.name));
   const baz=PROJE+'_'+ad0+'_'+damga();
   const files=[];
-  if(sec.dxf) files.push({ad:baz+'.dxf',data:dxfUret(t)});
+  if(sec.dxf) files.push({ad:baz+(sec.cs==='wm'?'':'_TM27')+'.dxf',data:dxfUret(t,sec.cs==='wm'?'wm':'tm27')});
   if(sec.csv||sec.xls){ const rows=tabloUret(t); if(sec.csv) files.push({ad:baz+'_tablo.csv',data:csvMetin(rows)}); if(sec.xls) files.push({ad:baz+'_tablo.xls',data:xlsMetin(rows)}); }
   const nr=notSatirlari(t); if(nr.length>1) files.push({ad:baz+'_notlar.csv',data:csvMetin(nr)});
   files.push({ad:baz+'_yedek.json',data:JSON.stringify(veriObj())});
@@ -1229,6 +1242,9 @@ document.getElementById('b_export').addEventListener('click',()=>{
     '<label style="font-weight:400"><input type="checkbox" id="x_dxf" style="width:auto"> DXF (AutoCAD)</label>'+
     '<label style="font-weight:400"><input type="checkbox" id="x_csv" style="width:auto"> CSV (CCF tablo)</label>'+
     '<label style="font-weight:400"><input type="checkbox" id="x_xls" style="width:auto"> Excel</label>'+
+    '<div style="margin-top:6px;font-weight:600">DXF koordinat sistemi</div>'+
+    '<label style="font-weight:400"><input type="radio" name="x_cs" value="tm27" checked style="width:auto"> TM 27 (altlıkla uyumlu, ITRF96)</label>'+
+    '<label style="font-weight:400"><input type="radio" name="x_cs" value="wm" style="width:auto"> Web Mercator (haritadaki gibi)</label>'+
     '<button id="x_hepsi">Hepsi</button>'+
     '<div style="margin-top:6px;font-weight:600">Kapsam</div>'+
     '<label style="font-weight:400"><input type="radio" name="x_kap" value="trafo" checked style="width:auto"> Trafo bazlı (listeden bir veya birkaç trafo seçeceksiniz)</label>'+
@@ -1241,7 +1257,7 @@ document.getElementById('b_export').addEventListener('click',()=>{
   document.getElementById('x_hepsi').onclick=()=>{ ids.forEach(i=>document.getElementById(i).checked=true); };
   document.getElementById('x_iptal').onclick=formKapat;
   document.getElementById('x_tamam').onclick=()=>{
-    const sec={pdf:x_pdf.checked,dxf:x_dxf.checked,csv:x_csv.checked,xls:x_xls.checked};
+    const sec={pdf:x_pdf.checked,dxf:x_dxf.checked,csv:x_csv.checked,xls:x_xls.checked,cs:document.querySelector('input[name=x_cs]:checked').value};
     const kap=document.querySelector('input[name=x_kap]:checked').value;
     formKapat();
     if(kap==='alan'){ mode=null; setMode('pdfalan'); }
