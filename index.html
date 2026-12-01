@@ -132,7 +132,7 @@ const PANOREF=[];
 for(const p of VERI.pano.n){ const pm=L.marker(wm2ll(p),{icon:ICO.pano,interactive:false,keyboard:false}).addTo(G.pano); PANOREF.push({m:pm,wm:p}); }
 
 // ---- kayit ----
-const STORE='h_'+PROJE.replace(/[^A-Za-z0-9]/g,'_');
+const STORE='h_'+(window.__AUTO?'son_':'')+PROJE.replace(/[^A-Za-z0-9]/g,'_');
 let saved={}; try{ saved=JSON.parse(localStorage.getItem(STORE)||'{}'); }catch(e){ saved={}; }
 const removed=new Set(saved.removed||[]);
 const K=(t,wm)=>t+':'+wm[0].toFixed(2)+','+wm[1].toFixed(2);
@@ -1243,7 +1243,7 @@ setStatus(PROJE+' — '+PROJE_AD);
   });
   if(window.__AUTO){
     const a=window.__AUTO;
-    try{ const st='h_'+String(a.kod).replace(/[^A-Za-z0-9]/g,'_'); if(localStorage.getItem(st+'_seed')!==a.seed){ localStorage.setItem(st,a.state); localStorage.setItem(st+'_seed',a.seed); } }catch(e){}
+    try{ const st='h_son_'+String(a.kod).replace(/[^A-Za-z0-9]/g,'_'); if(localStorage.getItem(st+'_seed')!==a.seed){ localStorage.setItem(st,a.state); localStorage.setItem(st+'_seed',a.seed); } }catch(e){}
     document.getElementById('baslat').style.display='none'; basla(a.kod,a.ad,a.veri);
   } else liste();
 })();
