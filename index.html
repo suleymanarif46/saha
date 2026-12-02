@@ -902,6 +902,17 @@ function notSatirlari(t){
 }
 // ---- baslat ----
 kurAll(); SONDURUM=JSON.stringify(veriObj()); gecmisDugme();
+// ---- baslangicta tum trafolar kapali (tablet kasmasin): "Trafo gizle/goster" panelinden istenen trafo acilir ----
+setTimeout(()=>{ try{
+  TR.forEach(t=>HID.add(t.key));
+  for(const t of TR) G.trafo.removeLayer(t.m);
+  for(const d of DR){ G.agdirek.removeLayer(d.m); const im=ISARET[d.key]; if(im) G_ISARET.removeLayer(im); }
+  for(const a of ARMR) G.armatur.removeLayer(a.m);
+  for(const p of PANOREF) G.pano.removeLayer(p.m);
+  for(const k in HATREF) G.aghat.removeLayer(HATREF[k]);
+  ehCiz(); drawLines();
+  setStatus('Tüm trafolar kapalı. "Trafo gizle/göster" ile istediğiniz trafoyu açın.');
+}catch(e){ console.error(e); } },0);
 
 // ---- DXF disa aktarma (Web Mercator, sembol olcegi 3, AutoCAD R12) ----
 function kapsam(t){
